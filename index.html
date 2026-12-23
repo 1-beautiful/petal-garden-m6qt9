@@ -18,10 +18,18 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke
 #sound[aria-pressed=true]{color:#cd5772}
 #sound[aria-pressed=true] .mute,#sound[aria-pressed=false] .on{display:none}
 canvas:focus-visible{outline:1px dashed #f8bfd0;outline-offset:-3px}
+#nudge{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;
+  color:#dd557e;font:500 clamp(15px,2.1vh,17px)/1.5 "PingFang SC","Microsoft YaHei",sans-serif;
+  letter-spacing:.18em;padding-left:.18em;white-space:nowrap}
+#nudge:not([hidden]){animation:arrive .68s ease-out both,breathe 3s .68s ease-in-out infinite}
+@keyframes arrive{from{opacity:0}to{opacity:1}}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.72}}
+@media(prefers-reduced-motion:reduce){#nudge:not([hidden]){animation:none}}
 </style>
 </head>
 <body>
 <canvas id="scene" aria-label="轻触爱心，点按或拖动种花，轻触花朵和小动物。可用方向键和空格键操作。" tabindex="0"></canvas>
+<span id="nudge" hidden aria-hidden="true">戳戳我</span>
 <nav hidden>
 <button id="again" aria-label="重新开始"><svg viewBox="0 0 24 24"><path d="M4 10a8.2 8.2 0 1 1 1.3 7M4 4.5V10h5.6"/></svg></button>
 <button id="sound" aria-label="声音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="mute" d="M16 10l5 5m0-5l-5 5"/><path class="on" d="M16 9q2.5 3 0 6M19 6q5 6 0 12"/></svg></button>
@@ -30,6 +38,8 @@ canvas:focus-visible{outline:1px dashed #f8bfd0;outline-offset:-3px}
 'use strict';
 const canvas=document.querySelector('canvas'),nav=document.querySelector('nav'),main=canvas.getContext('2d',{alpha:false});
 const sound=document.getElementById('sound'),again=document.getElementById('again');
+const nudge=document.getElementById('nudge'),tileFade=200;
+let nudgeAt=0;
 const tau=Math.PI*2,{sin,cos,abs,min,max,round,pow}=Math,rand=Math.random;
 const clamp=(a,l=0,h=1)=>min(h,max(l,a)),mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>1-(1-clamp(t))**3, smooth=t=>(t=clamp(t),t*t*(3-2*t));
@@ -80,7 +90,13 @@ for(let row=0;row<32;row++)for(let col=0;col<36;col++){
 }
 function start(){
   now=epoch=performance.now();stage=0;nav.hidden=true;serial=0;key=drag=null;
-  flora=[];dust=[];flies=[];beat=false;tiles.forEach(b=>b.delay=rand()*3550);
+  flora=[];dust=[];flies=[];beat=false;nudge.hidden=true;
+  let last=0;
+  tiles.forEach(b=>{
+    b.delay=rand()*3550;
+    if(b.on)last=max(last,b.delay+tileFade)
+  });
+  nudgeAt=epoch+(reduce?0:last)+500;
   pets.forEach(p=>p.jump=-1e4);
 }
 function dot(x,y,size,color){
@@ -98,7 +114,7 @@ function heart(){
     if(!b.on){
       if(stage===0)dot(x,y,pitch*.29,'#fdfdfd');continue
     }
-    const lit=reduce?1:ease(((stage===1?heroTime:now)-epoch-b.delay+(stage===1?elapsed*4:0))/200);
+    const lit=reduce?1:ease(((stage===1?heroTime:now)-epoch-b.delay+(stage===1?elapsed*4:0))/tileFade);
     let size=pitch*(.29+lit*.543);
     if(!stage){
       x+=b.i*pitch*.012*breath;y+=b.j*pitch*.012*breath;
@@ -418,12 +434,13 @@ function resize(){
   W=innerWidth;H=innerHeight;S=min(720,W,H);mid=W/2;center=H*.47;
   D=min(devicePixelRatio||1,2.5,Math.sqrt(4e6/(W*H)));
   pitch=min(12,W/36,H/30);
+  nudge.style.top=round(min(H-30,center+pitch*11+clamp(H*.043,10,36)))+'px';
   canvas.width=round(W*D);canvas.height=round(H*D);c.setTransform(D,0,0,D,0,0);
   pets=[{x:clamp(S*.266/W,.135,.214),y:.932,jump:-1e4},{x:1-clamp(S*.27/W,.13,.213),y:.944,jump:-1e4}];
   landscape()
 }
 function begin(){
-  stage=1;epoch=heroTime=now;chime(1);
+  nudge.hidden=true;stage=1;epoch=heroTime=now;chime(1);
   const f=plant(mid,H*.51,true);
   f.born=now+(reduce?0:1040);
 }
@@ -480,6 +497,7 @@ canvas.onkeydown=e=>{
 function frame(t){
   now=t;
   const dt=t-epoch;
+  if(stage===0&&nudge.hidden&&t>=nudgeAt)nudge.hidden=false;
   if(stage===1&&(reduce||dt>1220)){
     stage=2;nav.hidden=false;chime(5);burst(mid,H*.89,22,0);
   }
